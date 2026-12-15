@@ -40,6 +40,9 @@ const HOUSE_COLORS = [0xf6e7c7, 0xdce8f0, 0xf0d9d2, 0xe3eedc, 0xefe6f2, 0xf2ecdc
 export interface Beach {
   group: THREE.Group;
   update(dt: number, speed: number, t: number): void;
+  /** Current swash line: where the foam sheet reaches, and whether it is
+   *  still running in (the in-rush trips the rider). */
+  swash(): { edge: number; advancing: boolean };
 }
 
 export function buildBeach(): Beach {
@@ -63,6 +66,34 @@ export function buildBeach(): Beach {
   wet.position.set((WATER_EDGE + WET_SAND_EDGE) / 2, 0.012, sand.position.z);
   wet.receiveShadow = true;
   group.add(wet);
+
+  // --- swash foam: a sheet that runs up the sand and drains back ----------
+  let swashPrev = WATER_EDGE + 0.7;
+  let swashAdvancing = false;
+  const foamSheet = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, SAND_LEN),
+    new THREE.MeshBasicMaterial({
+      color: 0xeaf4f8,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+    }),
+  );
+  foamSheet.rotation.x = -Math.PI / 2;
+  foamSheet.position.set(WATER_EDGE, 0.02, sand.position.z);
+  group.add(foamSheet);
+  const foamCrest = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.6, SAND_LEN),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    }),
+  );
+  foamCrest.rotation.x = -Math.PI / 2;
+  foamCrest.position.set(WATER_EDGE, 0.025, sand.position.z);
+  group.add(foamCrest);
 
   // --- sea -------------------------------------------------------------------
   const waterGeo = new THREE.PlaneGeometry(160, SAND_LEN, 42, 150);
@@ -168,7 +199,20 @@ export function buildBeach(): Beach {
     }
     waterPos.needsUpdate = true;
     waterGeo.computeVertexNormals();
+
+    // Swash: the foam sheet runs up the sand and drains back, on a tide
+    // cycle. The in-rush is what trips the rider.
+    const s = 0.5 + 0.5 * Math.sin(t * 0.5);
+    const edge = WATER_EDGE + 0.7 + 2.9 * s * s;
+    swashAdvancing = edge > swashPrev;
+    swashPrev = edge;
+    const sheetW = Math.max(0.05, edge - (WATER_EDGE - 1));
+    foamSheet.scale.x = sheetW;
+    foamSheet.position.x = WATER_EDGE - 1 + sheetW / 2;
+    foamCrest.position.x = edge - 0.3;
+    foamSheet.visible = true;
+    foamCrest.visible = true;
   };
 
-  return { group, update };
+  return { group, update, swash: () => ({ edge: swashPrev, advancing: swashAdvancing }) };
 }

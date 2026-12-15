@@ -9,6 +9,9 @@ import { buildPelicanRig } from './pelican';
 import { buildInput } from './input';
 import { buildObstacles, type NearMiss } from './obstacles';
 import { buildWreck } from './wreck';
+import { buildGulls } from './gulls';
+import { buildMilestones } from './milestones';
+import { buildMii } from './people';
 
 const V0 = 6; // starting speed, m/s
 const RAMP = 0.34; // m/s^2 — "slowly, but it never stops increasing"
@@ -29,7 +32,47 @@ const rig = buildPelicanRig();
 sceneHandle.scene.add(rig.group);
 const wreck = buildWreck();
 sceneHandle.scene.add(wreck.group);
+const gulls = buildGulls();
+sceneHandle.scene.add(gulls.group);
+const milestones = buildMilestones();
+sceneHandle.scene.add(milestones.group);
 const input = buildInput();
+
+// --- intro vignette: the fisherman and his non-negotiable fish --------------
+const fisherman = new THREE.Group();
+{
+  const mii = buildMii('stand');
+  mii.group.rotation.y = Math.PI; // face the pelican (and the camera)
+  fisherman.add(mii.group);
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.9 });
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 12), hatMat);
+  brim.position.y = 1.52;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.22, 12), hatMat);
+  top.position.y = 1.62;
+  fisherman.add(brim, top);
+  // The catch: a big silver fish held up in one hand.
+  const fish = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.14, 0.5, 4, 10),
+    new THREE.MeshStandardMaterial({ color: 0xb9c4cc, roughness: 0.35, metalness: 0.5 }),
+  );
+  fish.scale.set(0.5, 1, 1);
+  fish.rotation.z = 0.9;
+  fish.position.set(0.42, 1.15, -0.25);
+  fisherman.add(fish);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 4), new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.5 }));
+  tail.scale.set(0.4, 1, 1);
+  tail.position.set(0.62, 1.42, -0.25);
+  fisherman.add(tail);
+  const bucket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.18, 0.3, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe4574c, roughness: 0.6 }),
+  );
+  bucket.position.set(-0.5, 0.15, 0.3);
+  fisherman.add(bucket);
+}
+fisherman.position.set(-5.6, 0, -9.8);
+fisherman.visible = false;
+sceneHandle.scene.add(fisherman);
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const speedEl = $('hud-speed');
@@ -45,8 +88,10 @@ const overScore = $('over-score');
 const overDist = $('over-dist');
 const overBest = $('over-best');
 const againBtn = $('again-btn');
+const bubbleEl = $('bubble');
+const skipBtn = $('skip-intro');
 
-type Mode = 'menu' | 'run' | 'wreck' | 'over';
+type Mode = 'menu' | 'intro' | 'run' | 'wreck' | 'over';
 let mode: Mode = 'menu';
 let t = 0;
 let speed = 0;
@@ -65,6 +110,11 @@ let wreckT = 0;
 let slowT = 0;
 const wreckVel = new THREE.Vector3();
 const wreckAng = new THREE.Vector3();
+
+// intro state
+let introT = 0;
+let bubbleStep = -1;
+let godMode = false; // headless-test hook: survive for screenshots
 
 function resize(): void {
   const w = canvas.clientWidth;
@@ -91,6 +141,35 @@ function onNearMiss(n: NearMiss): void {
   showPopup(`+${pts}${n.grade > 0.75 ? '  razor!' : ''}`);
 }
 
+function setBubble(text: string | null): void {
+  if (bubbleEl === null) return;
+  if (text === null) {
+    bubbleEl.classList.add('hidden');
+  } else {
+    bubbleEl.textContent = text;
+    bubbleEl.classList.remove('hidden');
+  }
+}
+
+function startIntro(): void {
+  mode = 'intro';
+  introT = 0;
+  bubbleStep = -1;
+  fisherman.visible = true;
+  rig.group.position.set(-2.2, 0, 2);
+  rig.group.rotation.set(0, 0, 0);
+  if (overlay !== null) overlay.classList.add('hidden');
+  if (overEl !== null) overEl.classList.add('hidden');
+  if (skipBtn !== null) skipBtn.classList.remove('hidden');
+}
+
+function endIntro(): void {
+  fisherman.visible = false;
+  setBubble(null);
+  if (skipBtn !== null) skipBtn.classList.add('hidden');
+  startRun();
+}
+
 function startRun(): void {
   mode = 'run';
   t = 0;
@@ -103,6 +182,8 @@ function startRun(): void {
   mult = 1;
   obstacles.reset();
   wreck.clear();
+  gulls.reset();
+  milestones.reset();
   rig.group.position.set(0, 0, 0);
   rig.group.rotation.set(0, 0, 0);
   if (overlay !== null) overlay.classList.add('hidden');
@@ -141,7 +222,10 @@ function endRun(): void {
 
 startBtn?.addEventListener('click', () => {
   void input.requestPermission();
-  startRun();
+  startIntro();
+});
+skipBtn?.addEventListener('click', () => {
+  endIntro();
 });
 againBtn?.addEventListener('click', () => {
   startRun();
@@ -166,9 +250,45 @@ function step(h: number): void {
     px = THREE.MathUtils.clamp(px + lateralVel * h, PLAY_MIN, PLAY_MAX);
     beach.update(h, speed, elapsed);
     obstacles.update(h, speed, px, elapsed, onNearMiss);
-    if (obstacles.hit(px) !== null) startWreck();
+    gulls.update(h, speed, px, elapsed);
+    milestones.update(h, speed, distance, (m) => showPopup(`${m} m`));
+    // The swash trips you if it runs in while you're in its reach.
+    const sw = beach.swash();
+    if (!godMode && sw.advancing && sw.edge > px + 0.15) {
+      showPopup('Soaked!');
+      startWreck();
+    }
+    if (!godMode && obstacles.hit(px) !== null) startWreck();
     rig.group.position.x = px;
     rig.update(h, { speed, steer: s, lateralVel, t: elapsed });
+  } else if (mode === 'intro') {
+    introT += h;
+    const it = introT;
+    // Roll in from behind the camera and stop beside the fisherman.
+    const roll = Math.min(1, it / 1.6);
+    const eased = 1 - (1 - roll) * (1 - roll);
+    let rz = 2 - 9.5 * eased;
+    if (it > 4.0) {
+      const gone = it - 4.0;
+      rz = -7.5 - gone * gone * 26; // rides off into the distance
+    }
+    rig.group.position.z = rz;
+    rig.update(h, { speed: it > 4.0 ? 8 : it < 1.6 ? 6 : 0, steer: 0, lateralVel: 0, t: elapsed });
+    beach.update(h, 0, elapsed);
+    const step = it < 1.6 ? -1 : it < 2.8 ? 0 : it < 4.0 ? 1 : 2;
+    if (step !== bubbleStep) {
+      bubbleStep = step;
+      setBubble(
+        step === 0
+          ? 'Pelican: “That fish.”'
+          : step === 1
+            ? 'Fisherman: “No.”'
+            : step === 2
+              ? '…he takes the bike.'
+              : null,
+      );
+    }
+    if (it > 5.0) endIntro();
   } else if (mode === 'wreck') {
     const ts = slowT > 0 ? 0.4 : 1;
     slowT = Math.max(0, slowT - h);
@@ -200,7 +320,10 @@ function step(h: number): void {
   // Camera.
   const cam = sceneHandle.camera;
   if (!camFreeze) {
-    if (mode === 'wreck' || mode === 'over') {
+    if (mode === 'intro') {
+      cam.position.set(1.2, 1.9, -2.6);
+      cam.lookAt(-3.6, 1.2, -9.8);
+    } else if (mode === 'wreck' || mode === 'over') {
       cam.position.x += (rig.group.position.x * 0.7 - cam.position.x) * Math.min(1, h * 3);
       cam.position.y = 2.2;
       cam.position.z = 6.4;
@@ -263,6 +386,7 @@ declare global {
       get score(): number;
       start(): void;
       setSteer(v: number | null): void;
+      setGod(g: boolean): void;
       freezeCam(f: boolean): void;
       camera(): THREE.PerspectiveCamera;
     };
@@ -292,6 +416,9 @@ window.pelicanGame = {
   },
   setSteer(v) {
     steerOverride = v;
+  },
+  setGod(g) {
+    godMode = g;
   },
   freezeCam(f) {
     camFreeze = f;

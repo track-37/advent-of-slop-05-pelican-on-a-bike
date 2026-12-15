@@ -78,6 +78,42 @@
       #popup.pop {
         animation: pop 0.9s ease-out;
       }
+      #bubble {
+        position: fixed;
+        top: 12%;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 22rem;
+        padding: 0.7rem 1.1rem;
+        border-radius: 14px;
+        background: rgba(255, 253, 247, 0.95);
+        color: #22303c;
+        font-weight: 700;
+        font-size: 1.05rem;
+        text-align: center;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+        pointer-events: none;
+      }
+      #bubble.hidden {
+        display: none;
+      }
+      #skip-intro {
+        position: fixed;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0.45rem 1.1rem;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(8, 24, 38, 0.65);
+        color: #fff;
+        font: inherit;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      #skip-intro.hidden {
+        display: none;
+      }
       @keyframes pop {
         0% {
           opacity: 0;
@@ -194,6 +230,8 @@
       <div id="hud-tilt"></div>
     </div>
     <div id="popup"></div>
+    <div id="bubble" class="hidden"></div>
+    <button id="skip-intro" class="hidden" type="button">Skip the story</button>
     <div id="overlay">
       <div class="card">
         <h1>Pelican on a Bike</h1>
