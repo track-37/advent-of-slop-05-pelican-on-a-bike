@@ -55,6 +55,46 @@
         font-size: 1rem;
         opacity: 0.9;
       }
+      #hud-score {
+        font-size: 1.15rem;
+        margin-top: 0.35rem;
+      }
+      #hud-mult {
+        font-size: 0.85rem;
+        color: #ffd76a;
+      }
+      #popup {
+        position: fixed;
+        top: 22%;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 1.4rem;
+        font-weight: 800;
+        color: #ffd76a;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+        opacity: 0;
+        pointer-events: none;
+      }
+      #popup.pop {
+        animation: pop 0.9s ease-out;
+      }
+      @keyframes pop {
+        0% {
+          opacity: 0;
+          transform: translateX(-50%) translateY(8px) scale(0.8);
+        }
+        15% {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0) scale(1.1);
+        }
+        70% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: translateX(-50%) translateY(-14px) scale(1);
+        }
+      }
       #hud-tilt {
         font-size: 0.75rem;
         font-weight: 500;
@@ -70,6 +110,18 @@
         backdrop-filter: blur(2px);
       }
       #overlay.hidden {
+        display: none;
+      }
+      #over {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(8, 24, 38, 0.45);
+        backdrop-filter: blur(2px);
+      }
+      #over.hidden {
         display: none;
       }
       .card {
@@ -137,8 +189,11 @@
     <div id="hud">
       <div id="hud-speed">0 km/h</div>
       <div id="hud-dist">0 m</div>
+      <div id="hud-score">0</div>
+      <div id="hud-mult">x1</div>
       <div id="hud-tilt"></div>
     </div>
+    <div id="popup"></div>
     <div id="overlay">
       <div class="card">
         <h1>Pelican on a Bike</h1>
@@ -151,6 +206,17 @@
       </div>
     </div>
     <div id="rotate">↻ Rotate for the full beach</div>
+    <div id="over" class="hidden">
+      <div class="card">
+        <h1>Wrecked!</h1>
+        <p id="over-line">
+          Score <strong id="over-score">0</strong> · distance
+          <strong id="over-dist">0 m</strong> · best <strong id="over-best">0</strong>
+        </p>
+        <button id="again-btn" type="button">Ride again</button>
+        <div class="hint">The fisherman is still laughing.</div>
+      </div>
+    </div>
     <main id="app" hidden></main>
   </body>
 </html>
