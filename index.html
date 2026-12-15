@@ -193,6 +193,16 @@
       .card button:active {
         transform: scale(0.97);
       }
+      .card .linkbtn {
+        font: inherit;
+        font-size: 0.78rem;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #6b7a88;
+        text-decoration: underline;
+        cursor: pointer;
+      }
       .card .hint {
         margin-top: 0.8rem;
         font-size: 0.78rem;
@@ -241,6 +251,7 @@
         </p>
         <button id="start-btn" type="button">Start riding</button>
         <div class="hint">Tilt your phone to steer. Speed only ever increases.</div>
+        <div class="hint"><button id="flip-btn" class="linkbtn" type="button"></button></div>
         <div class="hint" id="menu-best"></div>
       </div>
     </div>

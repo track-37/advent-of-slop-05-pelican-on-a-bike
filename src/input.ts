@@ -7,6 +7,8 @@ export interface InputHandle {
   tiltActive: boolean;
   update(dt: number): void;
   requestPermission(): Promise<void>;
+  /** Invert steering for devices whose orientation sign convention differs. */
+  setFlip(f: boolean): void;
   dispose(): void;
 }
 
@@ -18,6 +20,7 @@ export function buildInput(): InputHandle {
   let steer = 0;
   let tiltActive = false;
   let baseline: number | null = null;
+  let flip = 1;
   const keys = new Set<string>();
 
   const rawFromEvent = (e: DeviceOrientationEvent): number | null => {
@@ -26,13 +29,13 @@ export function buildInput(): InputHandle {
     const gamma = e.gamma ?? 0;
     switch (angle) {
       case 90:
-        return -beta; // landscape-primary: tilting the left edge down = left
+        return beta; // landscape-primary: right edge down = right
       case 270:
-        return beta;
+        return -beta;
       case 180:
-        return -gamma;
+        return gamma;
       default:
-        return gamma; // portrait
+        return -gamma; // portrait
     }
   };
 
@@ -41,7 +44,7 @@ export function buildInput(): InputHandle {
     if (raw === null) return;
     if (baseline === null) baseline = raw; // calibrate on first reading
     tiltActive = true;
-    target = clamp1((raw - baseline) / TILT_RANGE_DEG);
+    target = clamp1(((raw - baseline) / TILT_RANGE_DEG) * flip);
   };
 
   const keyTarget = (): number => {
@@ -86,6 +89,10 @@ export function buildInput(): InputHandle {
           // denied or unavailable; keyboard fallback still works
         }
       }
+    },
+    setFlip(f: boolean) {
+      flip = f ? -1 : 1;
+      baseline = null; // recalibrate after a flip
     },
     dispose() {
       window.removeEventListener('deviceorientation', onOrient);

@@ -94,6 +94,24 @@ const againBtn = $('again-btn');
 const bubbleEl = $('bubble');
 const skipBtn = $('skip-intro');
 const menuBest = $('menu-best');
+const flipBtn = $('flip-btn');
+
+let tiltFlip = localStorage.getItem('pelican-tilt-flip') === '1';
+input.setFlip(tiltFlip);
+const flipLabel = (): void => {
+  if (flipBtn !== null) {
+    flipBtn.textContent = tiltFlip
+      ? 'Tilt flipped — tap to restore'
+      : 'Tilt feels inverted? Flip';
+  }
+};
+flipLabel();
+flipBtn?.addEventListener('click', () => {
+  tiltFlip = !tiltFlip;
+  localStorage.setItem('pelican-tilt-flip', tiltFlip ? '1' : '0');
+  input.setFlip(tiltFlip);
+  flipLabel();
+});
 
 type Mode = 'menu' | 'intro' | 'run' | 'wreck' | 'over';
 let mode: Mode = 'menu';
@@ -324,14 +342,14 @@ function step(h: number): void {
     const bird = rig.birdGroup();
     let rideSpeed = 0;
     if (it > 4.5) {
-      // Rides off, past the fisherman, toward the camera.
+      // Rides off down the beach, away from the camera, facing forward.
       rideSpeed = Math.min(10, (it - 4.5) * 12);
-      rig.group.position.z += rideSpeed * h;
+      rig.group.position.z -= rideSpeed * h;
     }
     rig.update(h, { speed: rideSpeed, steer: 0, lateralVel: 0, t: elapsed });
     // The bird's placement is authored here (rig.update only bobs it).
     if (it < 1.8) {
-      // Waddle in on foot, from the left.
+      // Waddle in on foot, from the left, facing the way he walks.
       const k = Math.min(1, it / 1.8);
       const e = 1 - (1 - k) * (1 - k);
       bird.position.set(
@@ -340,18 +358,19 @@ function step(h: number): void {
         THREE.MathUtils.lerp(5.5, 0.3, e),
       );
       bird.rotation.z = Math.sin(it * 7) * 0.1;
-      bird.rotation.y = 2.17; // face the fisherman
+      bird.rotation.y = -0.93; // along the path of travel
     } else if (it < 4.0) {
-      // Stand beside the bike and stare at the fish.
+      // Turn to face the fisherman, then stand and stare at the fish.
+      const turn = Math.min(1, (it - 1.8) / 0.3);
       bird.position.set(1.0, -0.55 + Math.abs(Math.sin(it * 3)) * 0.02, 0.3);
       bird.rotation.z = Math.sin(it * 3) * 0.05;
-      bird.rotation.y = 2.17;
+      bird.rotation.y = THREE.MathUtils.lerp(-0.93, 1.37, turn);
     } else if (it < 4.5) {
       // The snatch: hop onto the stolen bike, turning to face forward.
       const k = (it - 4.0) / 0.5;
       bird.position.set(1.0 * (1 - k), Math.sin(k * Math.PI) * 0.45, 0.3 * (1 - k));
       bird.rotation.z = 0;
-      bird.rotation.y = 2.17 * (1 - k);
+      bird.rotation.y = THREE.MathUtils.lerp(1.37, 0, k);
     } else {
       bird.position.set(0, 0, 0);
       bird.rotation.z = 0;
