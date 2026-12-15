@@ -70,6 +70,7 @@ export function buildBeach(): Beach {
   // --- swash foam: a sheet that runs up the sand and drains back ----------
   let swashPrev = WATER_EDGE + 0.7;
   let swashAdvancing = false;
+  let normalTick = 0;
   const foamSheet = new THREE.Mesh(
     new THREE.PlaneGeometry(1, SAND_LEN),
     new THREE.MeshBasicMaterial({
@@ -96,7 +97,7 @@ export function buildBeach(): Beach {
   group.add(foamCrest);
 
   // --- sea -------------------------------------------------------------------
-  const waterGeo = new THREE.PlaneGeometry(160, SAND_LEN, 42, 150);
+  const waterGeo = new THREE.PlaneGeometry(160, SAND_LEN, 24, 90);
   waterGeo.rotateX(-Math.PI / 2);
   const waterBase = Float32Array.from(
     (waterGeo.getAttribute('position') as THREE.BufferAttribute).array,
@@ -113,18 +114,18 @@ export function buildBeach(): Beach {
   group.add(water);
   const waterPos = waterGeo.getAttribute('position') as THREE.BufferAttribute;
 
-  // --- dunes ------------------------------------------------------------------
+  // --- dunes: a dense, tall ridge so the horizon never shows on the right ---
   const duneMat = new THREE.MeshStandardMaterial({ color: 0xdcc08a, roughness: 1 });
   const duneGeo = new THREE.SphereGeometry(1, 14, 10);
   const dunes: Pool[] = [];
-  const DUNES = 18;
+  const DUNES = 30;
   for (let i = 0; i < DUNES; i++) {
     const m = new THREE.Mesh(duneGeo, duneMat);
-    const sx = 4.5 + Math.random() * 4.5;
-    m.scale.set(sx, 1.1 + Math.random() * 1.3, 3.5 + Math.random() * 3.5);
+    const sx = 5 + Math.random() * 5;
+    m.scale.set(sx, 2.8 + Math.random() * 2, 5 + Math.random() * 4);
     m.position.set(
-      DUNE_TOE + 1.5 + Math.random() * 5,
-      -0.35,
+      DUNE_TOE + 0.5 + Math.random() * 4,
+      -1.3,
       scatterZ(i, DUNES, SPAN / DUNES),
     );
     m.receiveShadow = true;
@@ -137,19 +138,18 @@ export function buildBeach(): Beach {
   const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
   const winGeo = new THREE.BoxGeometry(0.08, 0.7, 0.9);
   const houses: Pool[] = [];
-  const HOUSES = 10;
+  const HOUSES = 16;
   for (let i = 0; i < HOUSES; i++) {
     const h = new THREE.Group();
-    const w = 5 + Math.random() * 2.5;
+    const w = 5.5 + Math.random() * 2.5;
     const d = 4.5 + Math.random() * 2;
-    const bh = 3.4 + Math.random() * 1.4;
-    const rh = 1.8 + Math.random() * 0.8;
+    const bh = 4.2 + Math.random() * 1.8;
+    const rh = 2 + Math.random() * 0.8;
     const color = HOUSE_COLORS[i % HOUSE_COLORS.length] ?? 0xf6e7c7;
     const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
     const body = new THREE.Mesh(bodyGeo, bodyMat);
     body.scale.set(w, bh, d);
     body.position.y = bh / 2;
-    body.castShadow = true;
     body.receiveShadow = true;
     h.add(body);
 
@@ -157,7 +157,6 @@ export function buildBeach(): Beach {
     const sy = rh / 1.5;
     roof.scale.set(w / 2 / 0.866 * 1.15, sy, d * 1.06);
     roof.position.y = bh + rh / 3;
-    roof.castShadow = true;
     h.add(roof);
 
     // Door + two windows on the beach-facing side (-X).
@@ -172,7 +171,7 @@ export function buildBeach(): Beach {
       h.add(win);
     }
 
-    h.position.set(HOUSE_LINE + Math.random() * 6, 0, scatterZ(i, HOUSES, SPAN / HOUSES));
+    h.position.set(HOUSE_LINE - 3 + Math.random() * 5, 0, scatterZ(i, HOUSES, SPAN / HOUSES));
     h.rotation.y = -Math.PI / 2 + (Math.random() - 0.5) * 0.2;
     houses.push({ mesh: h });
     group.add(h);
@@ -198,7 +197,10 @@ export function buildBeach(): Beach {
       waterPos.setY(i, y);
     }
     waterPos.needsUpdate = true;
-    waterGeo.computeVertexNormals();
+    normalTick++;
+    // Normals are the expensive half; the swell is subtle enough that every
+    // fourth frame is invisible on moving water.
+    if (normalTick % 4 === 0) waterGeo.computeVertexNormals();
 
     // Swash: the foam sheet runs up the sand and drains back, on a tide
     // cycle. The in-rush is what trips the rider.

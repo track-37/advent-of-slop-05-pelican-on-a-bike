@@ -42,6 +42,9 @@ export interface PelicanRig {
   group: THREE.Group;
   update(dt: number, opts: { speed: number; steer: number; lateralVel: number; t: number }): void;
   head(): THREE.Object3D;
+  birdGroup(): THREE.Group;
+  /** Swap the pedal legs for stubby waddle legs (intro arrival on foot). */
+  setWalking(w: boolean): void;
 }
 
 export function buildPelicanRig(): PelicanRig {
@@ -250,6 +253,20 @@ export function buildPelicanRig(): PelicanRig {
     group.add(thigh, shin, foot);
   }
 
+  // Stubby waddle legs for the intro arrival; the pedal legs hide while walking.
+  const walkLegs = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.45, 8), feetMat);
+    leg.position.set(side * 0.09, 0.75, 0.08);
+    const foot = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), feetMat);
+    foot.scale.set(1.3, 1, 0.5);
+    foot.rotation.x = -Math.PI / 2;
+    foot.position.set(side * 0.09, 0.59, 0);
+    walkLegs.add(leg, foot);
+  }
+  walkLegs.visible = false;
+  bird.add(walkLegs);
+
   // --- animation state ---------------------------------------------------------
   let crankAngle = 0;
   let pouchAngle = 0;
@@ -323,5 +340,18 @@ export function buildPelicanRig(): PelicanRig {
     headGroup.rotation.x = 0.05 * Math.sin(t * 3.1) * Math.min(1, speed / 10);
   };
 
-  return { group, update, head: () => headGroup };
+  return {
+    group,
+    update,
+    head: () => headGroup,
+    birdGroup: () => bird,
+    setWalking(w: boolean) {
+      walkLegs.visible = w;
+      for (const leg of legs) {
+        leg.thigh.visible = !w;
+        leg.shin.visible = !w;
+        leg.foot.visible = !w;
+      }
+    },
+  };
 }

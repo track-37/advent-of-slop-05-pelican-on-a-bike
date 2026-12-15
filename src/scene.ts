@@ -58,7 +58,7 @@ export function buildScene(canvas: HTMLCanvasElement): SceneHandle {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.58;
   renderer.shadowMap.enabled = true;
@@ -76,11 +76,11 @@ export function buildScene(canvas: HTMLCanvasElement): SceneHandle {
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   sun.position.copy(sunDir).multiplyScalar(70);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -40;
-  sun.shadow.camera.right = 40;
-  sun.shadow.camera.top = 40;
-  sun.shadow.camera.bottom = -40;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -32;
+  sun.shadow.camera.right = 32;
+  sun.shadow.camera.top = 32;
+  sun.shadow.camera.bottom = -32;
   sun.shadow.camera.near = 5;
   sun.shadow.camera.far = 180;
   sun.shadow.bias = -0.0004;

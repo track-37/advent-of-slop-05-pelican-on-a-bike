@@ -55,16 +55,16 @@ const fisherman = new THREE.Group();
   fisherman.add(brim, top);
   // The catch: a big silver fish held up in one hand.
   const fish = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.14, 0.5, 4, 10),
-    new THREE.MeshStandardMaterial({ color: 0xb9c4cc, roughness: 0.35, metalness: 0.5 }),
+    new THREE.CapsuleGeometry(0.17, 0.6, 4, 10),
+    new THREE.MeshStandardMaterial({ color: 0xaebfcc, roughness: 0.35, metalness: 0.5 }),
   );
-  fish.scale.set(0.5, 1, 1);
+  fish.scale.set(0.75, 1, 1);
   fish.rotation.z = 0.9;
-  fish.position.set(0.42, 1.15, -0.25);
+  fish.position.set(0.45, 1.3, -0.25);
   fisherman.add(fish);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 4), new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.5 }));
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 4), new THREE.MeshStandardMaterial({ color: 0xe07b39, roughness: 0.6 }));
   tail.scale.set(0.4, 1, 1);
-  tail.position.set(0.62, 1.42, -0.25);
+  tail.position.set(0.68, 1.62, -0.25);
   fisherman.add(tail);
   const bucket = new THREE.Mesh(
     new THREE.CylinderGeometry(0.22, 0.18, 0.3, 10),
@@ -73,7 +73,7 @@ const fisherman = new THREE.Group();
   bucket.position.set(-0.5, 0.15, 0.3);
   fisherman.add(bucket);
 }
-fisherman.position.set(-5.6, 0, -9.8);
+fisherman.position.set(-5.1, 0, -8.9);
 fisherman.visible = false;
 sceneHandle.scene.add(fisherman);
 
@@ -162,8 +162,10 @@ function startIntro(): void {
   introT = 0;
   bubbleStep = -1;
   fisherman.visible = true;
-  rig.group.position.set(-2.2, 0, 2);
+  rig.group.position.set(-3.6, 0, -8.7);
   rig.group.rotation.set(0, 0, 0);
+  rig.setWalking(true);
+  rig.birdGroup().position.set(-6.0, -0.55, 5.5);
   if (overlay !== null) overlay.classList.add('hidden');
   if (overEl !== null) overEl.classList.add('hidden');
   if (skipBtn !== null) skipBtn.classList.remove('hidden');
@@ -171,6 +173,7 @@ function startIntro(): void {
 
 function endIntro(): void {
   fisherman.visible = false;
+  rig.setWalking(false);
   setBubble(null);
   if (skipBtn !== null) skipBtn.classList.add('hidden');
   startRun();
@@ -192,6 +195,10 @@ function startRun(): void {
   milestones.reset();
   rig.group.position.set(0, 0, 0);
   rig.group.rotation.set(0, 0, 0);
+  rig.setWalking(false);
+  const bird = rig.birdGroup();
+  bird.position.set(0, 0, 0);
+  bird.rotation.set(0, 0, 0);
   if (overlay !== null) overlay.classList.add('hidden');
   if (overEl !== null) overEl.classList.add('hidden');
 }
@@ -247,6 +254,36 @@ let acc = 0;
 let last = performance.now();
 let elapsed = 0;
 
+// Adaptive quality: phones that can't hold frame rate step down resolution,
+// then shadows, instead of crawling at 2 fps.
+let frameEma = 16;
+let tier = 0;
+let tierTimer = 0;
+function adaptQuality(dt: number): void {
+  frameEma += (dt * 1000 - frameEma) * 0.06;
+  tierTimer += dt;
+  if (tierTimer < 2.5 || tier >= 2) return;
+  tierTimer = 0;
+  if (frameEma <= 45) return;
+  tier++;
+  if (tier === 1) {
+    sceneHandle.renderer.setPixelRatio(1);
+  } else {
+    sceneHandle.renderer.setPixelRatio(0.75);
+    sceneHandle.renderer.shadowMap.enabled = false;
+    sceneHandle.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (mat === undefined) return;
+      if (Array.isArray(mat)) {
+        for (const m of mat) m.needsUpdate = true;
+      } else {
+        mat.needsUpdate = true;
+      }
+    });
+  }
+}
+
 function step(h: number): void {
   elapsed += h;
   const steer = steerOverride ?? input.steer;
@@ -284,31 +321,62 @@ function step(h: number): void {
   } else if (mode === 'intro') {
     introT += h;
     const it = introT;
-    // Roll in from behind the camera and stop beside the fisherman.
-    const roll = Math.min(1, it / 1.6);
-    const eased = 1 - (1 - roll) * (1 - roll);
-    let rz = 2 - 9.5 * eased;
-    if (it > 4.0) {
-      const gone = it - 4.0;
-      rz = -7.5 - gone * gone * 26; // rides off into the distance
+    const bird = rig.birdGroup();
+    let rideSpeed = 0;
+    if (it > 4.5) {
+      // Rides off, past the fisherman, toward the camera.
+      rideSpeed = Math.min(10, (it - 4.5) * 12);
+      rig.group.position.z += rideSpeed * h;
     }
-    rig.group.position.z = rz;
-    rig.update(h, { speed: it > 4.0 ? 8 : it < 1.6 ? 6 : 0, steer: 0, lateralVel: 0, t: elapsed });
+    rig.update(h, { speed: rideSpeed, steer: 0, lateralVel: 0, t: elapsed });
+    // The bird's placement is authored here (rig.update only bobs it).
+    if (it < 1.8) {
+      // Waddle in on foot, from the left.
+      const k = Math.min(1, it / 1.8);
+      const e = 1 - (1 - k) * (1 - k);
+      bird.position.set(
+        THREE.MathUtils.lerp(-6.0, 1.0, e),
+        -0.55 + Math.abs(Math.sin(it * 7)) * 0.05,
+        THREE.MathUtils.lerp(5.5, 0.3, e),
+      );
+      bird.rotation.z = Math.sin(it * 7) * 0.1;
+      bird.rotation.y = 2.17; // face the fisherman
+    } else if (it < 4.0) {
+      // Stand beside the bike and stare at the fish.
+      bird.position.set(1.0, -0.55 + Math.abs(Math.sin(it * 3)) * 0.02, 0.3);
+      bird.rotation.z = Math.sin(it * 3) * 0.05;
+      bird.rotation.y = 2.17;
+    } else if (it < 4.5) {
+      // The snatch: hop onto the stolen bike, turning to face forward.
+      const k = (it - 4.0) / 0.5;
+      bird.position.set(1.0 * (1 - k), Math.sin(k * Math.PI) * 0.45, 0.3 * (1 - k));
+      bird.rotation.z = 0;
+      bird.rotation.y = 2.17 * (1 - k);
+    } else {
+      bird.position.set(0, 0, 0);
+      bird.rotation.z = 0;
+      bird.rotation.y = 0;
+    }
+    rig.setWalking(it < 4.1);
     beach.update(h, 0, elapsed);
-    const step = it < 1.6 ? -1 : it < 2.8 ? 0 : it < 4.0 ? 1 : 2;
-    if (step !== bubbleStep) {
-      bubbleStep = step;
+    const bstep = it < 1.8 ? -1 : it < 2.8 ? 0 : it < 4.0 ? 1 : 2;
+    if (bstep !== bubbleStep) {
+      bubbleStep = bstep;
       setBubble(
-        step === 0
+        bstep === 0
           ? 'Pelican: “That fish.”'
-          : step === 1
+          : bstep === 1
             ? 'Fisherman: “No.”'
-            : step === 2
+            : bstep === 2
               ? '…he takes the bike.'
               : null,
       );
+      if (bstep === 2) {
+        audio.nearMiss(1);
+        showPopup('Snatched!');
+      }
     }
-    if (it > 5.0) endIntro();
+    if (it > 5.4) endIntro();
   } else if (mode === 'wreck') {
     const ts = slowT > 0 ? 0.4 : 1;
     slowT = Math.max(0, slowT - h);
@@ -341,8 +409,8 @@ function step(h: number): void {
   const cam = sceneHandle.camera;
   if (!camFreeze) {
     if (mode === 'intro') {
-      cam.position.set(1.2, 1.9, -2.6);
-      cam.lookAt(-3.6, 1.2, -9.8);
+      cam.position.set(0.7, 1.7, -4.4);
+      cam.lookAt(-4.1, 1.15, -8.8);
     } else if (mode === 'wreck' || mode === 'over') {
       cam.position.x += (rig.group.position.x * 0.7 - cam.position.x) * Math.min(1, h * 3);
       cam.position.y = 2.2;
@@ -378,6 +446,7 @@ function frame(now: number): void {
       acc -= SUBSTEP;
     }
     sceneHandle.render();
+    adaptQuality(dt);
     const shown = mode === 'run' || mode === 'wreck' ? speed : wreckSpeed;
     audio.setSpeed(
       mode === 'run' || mode === 'wreck' ? shown / VMAX : 0,
