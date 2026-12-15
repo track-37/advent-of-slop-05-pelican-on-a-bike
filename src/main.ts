@@ -12,6 +12,7 @@ import { buildWreck } from './wreck';
 import { buildGulls } from './gulls';
 import { buildMilestones } from './milestones';
 import { buildMii } from './people';
+import { buildAudio } from './audio';
 
 const V0 = 6; // starting speed, m/s
 const RAMP = 0.34; // m/s^2 — "slowly, but it never stops increasing"
@@ -37,6 +38,8 @@ sceneHandle.scene.add(gulls.group);
 const milestones = buildMilestones();
 sceneHandle.scene.add(milestones.group);
 const input = buildInput();
+const audio = buildAudio();
+let gullTimer = 4;
 
 // --- intro vignette: the fisherman and his non-negotiable fish --------------
 const fisherman = new THREE.Group();
@@ -90,6 +93,7 @@ const overBest = $('over-best');
 const againBtn = $('again-btn');
 const bubbleEl = $('bubble');
 const skipBtn = $('skip-intro');
+const menuBest = $('menu-best');
 
 type Mode = 'menu' | 'intro' | 'run' | 'wreck' | 'over';
 let mode: Mode = 'menu';
@@ -125,6 +129,7 @@ resize();
 new ResizeObserver(resize).observe(canvas);
 window.addEventListener('resize', resize);
 window.visualViewport?.addEventListener('resize', resize);
+if (menuBest !== null && best > 0) menuBest.textContent = `Best so far: ${best}`;
 
 function showPopup(text: string): void {
   if (popupEl === null) return;
@@ -138,6 +143,7 @@ function onNearMiss(n: NearMiss): void {
   mult = Math.min(8, mult + 0.25);
   const pts = Math.round(100 * (0.4 + 0.6 * n.grade) * mult);
   score += pts;
+  audio.nearMiss(n.grade);
   showPopup(`+${pts}${n.grade > 0.75 ? '  razor!' : ''}`);
 }
 
@@ -205,6 +211,7 @@ function startWreck(): void {
     (Math.random() - 0.5) * 12,
     (Math.random() - 0.5) * 14,
   );
+  audio.crash();
   wreck.burst(rig.group.position);
 }
 
@@ -214,6 +221,9 @@ function endRun(): void {
     best = score;
     localStorage.setItem(BEST_KEY, String(best));
   }
+  if (menuBest !== null) {
+    menuBest.textContent = best > 0 ? `Best so far: ${best}` : '';
+  }
   if (overScore !== null) overScore.textContent = String(score);
   if (overDist !== null) overDist.textContent = `${Math.round(distance)} m`;
   if (overBest !== null) overBest.textContent = String(best);
@@ -222,6 +232,7 @@ function endRun(): void {
 
 startBtn?.addEventListener('click', () => {
   void input.requestPermission();
+  audio.unlock();
   startIntro();
 });
 skipBtn?.addEventListener('click', () => {
@@ -251,11 +262,20 @@ function step(h: number): void {
     beach.update(h, speed, elapsed);
     obstacles.update(h, speed, px, elapsed, onNearMiss);
     gulls.update(h, speed, px, elapsed);
-    milestones.update(h, speed, distance, (m) => showPopup(`${m} m`));
+    milestones.update(h, speed, distance, (m) => {
+      audio.milestone();
+      showPopup(`${m} m`);
+    });
+    gullTimer -= h;
+    if (gullTimer <= 0) {
+      gullTimer = 5 + Math.random() * 7;
+      audio.gull();
+    }
     // The swash trips you if it runs in while you're in its reach.
     const sw = beach.swash();
     if (!godMode && sw.advancing && sw.edge > px + 0.15) {
       showPopup('Soaked!');
+      audio.splash();
       startWreck();
     }
     if (!godMode && obstacles.hit(px) !== null) startWreck();
@@ -359,6 +379,9 @@ function frame(now: number): void {
     }
     sceneHandle.render();
     const shown = mode === 'run' || mode === 'wreck' ? speed : wreckSpeed;
+    audio.setSpeed(
+      mode === 'run' || mode === 'wreck' ? shown / VMAX : 0,
+    );
     if (speedEl !== null) speedEl.textContent = `${Math.round(shown * 3.6)} km/h`;
     if (distEl !== null) distEl.textContent = `${Math.round(distance)} m`;
     if (scoreEl !== null) scoreEl.textContent = String(score);
